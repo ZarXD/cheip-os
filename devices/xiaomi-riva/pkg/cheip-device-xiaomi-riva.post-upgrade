@@ -1,4 +1,6 @@
 #!/bin/sh
+/usr/libexec/cheip/riva-leds-dtb || true
+
 enable() {
 	if command -v rc-update >/dev/null 2>&1; then
 		rc-update add "$1" default >/dev/null 2>&1 && return
@@ -14,4 +16,5 @@ for s in cheip-shell networkmanager modemmanager bluetooth bluealsa \
 done
 enable local
 enable iio-sensor-proxy
+enable riva-touchkeys
 exit 0

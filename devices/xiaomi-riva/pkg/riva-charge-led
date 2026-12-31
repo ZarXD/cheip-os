@@ -1,0 +1,31 @@
+#!/bin/sh
+# Redmi 5A (xiaomi-riva): notification LED while charging (red <90%, green >=90%, off on battery)
+PS=/sys/class/power_supply
+L=/sys/class/leds
+G=$PS/bq27426-0
+[ -d "$G" ] || exit 0
+[ -d "$L/red:status" ] && [ -d "$L/green:status" ] || exit 0
+
+st=$(cat "$G/status" 2>/dev/null)
+cap=$(cat "$G/capacity" 2>/dev/null)
+case "$cap" in ''|*[!0-9]*) cap=0 ;; esac
+
+plugged=false
+for c in "$PS"/bq256*; do
+	[ "$(cat "$c/online" 2>/dev/null)" = 1 ] && plugged=true
+done
+[ "$st" = Charging ] || [ "$st" = Full ] && plugged=true
+
+red=0 green=0
+if $plugged; then
+	if [ "$st" = Full ] || [ "$cap" -ge 90 ]; then green=1; else red=1; fi
+fi
+
+set_led() {
+	d="$L/$1:status"
+	[ "$(cat "$d/trigger" 2>/dev/null | grep -o '\[none\]')" = "[none]" ] || echo none > "$d/trigger"
+	if [ "$2" = 1 ]; then cat "$d/max_brightness" > "$d/brightness"; else echo 0 > "$d/brightness"; fi
+}
+set_led red "$red"
+set_led green "$green"
+exit 0
