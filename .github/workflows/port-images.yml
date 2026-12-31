@@ -207,7 +207,7 @@ jobs:
               fi
               ADD=""
               [ -n "$EXTRA" ] && ADD="--add $EXTRA"
-              pmbootstrap -y install --zap --password "$PMOS_PASSWORD" $ADD || { tail -n 150 "$WORK/log.txt"; exit 1; }
+              pmbootstrap -y install --zap --password "$PMOS_PASSWORD" $ADD || { grep -iE "ERROR:|failed|conflict|already" "$WORK/log.txt" | tail -n 60; tail -n 150 "$WORK/log.txt"; exit 1; }
               EXP=$(mktemp -d)
               pmbootstrap export "$EXP"
               cp -L "$EXP/boot.img" "out/boot.img"
