@@ -2,7 +2,7 @@
 pkgname=cheip-device-xiaomi-riva
 pkgver=0.1.0
 pkgrel=4
-pkgdesc="Cheip OS on the Redmi 5A (riva): screen backend, audio/earpiece, modem bam-dmux, LEDs, flashlight, capacitive keys, sleep, GPU & camera"
+pkgdesc="Cheip OS on Redmi 5A (riva): screen, audio, modem, LEDs, flash, touchkeys, sleep, GPU"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"
 license="GPL-3.0-or-later"
