@@ -1,0 +1,14 @@
+#!/bin/sh
+# Redmi 5A (riva): enable UCM profile if present
+i=0
+while [ $i -lt 15 ]; do
+	[ -e /proc/asound/card0 ] && break
+	i=$((i + 1))
+	sleep 2
+done
+CARD=$(sed -n 's/^ *0 \[\([^ ]*\).*/\1/p' /proc/asound/cards 2>/dev/null | head -n1)
+[ -n "$CARD" ] || exit 0
+LOG=/var/log/cheip-riva-audio.txt
+alsaucm -c "$CARD" set _verb HiFi set _enadev Speaker > "$LOG" 2>&1 || true
+alsaucm -c "$CARD" set _verb HiFi set _enadev Headphones >> "$LOG" 2>&1 || true
+exit 0

@@ -1,0 +1,27 @@
+{
+  "name": "Xiaomi Redmi 5A",
+  "soc": "Snapdragon 425 (MSM8917)",
+  "ram": "2 GB",
+  "codename": "xiaomi-riva",
+  "arch": "aarch64",
+  "pmos_device": "qcom-msm89x7",
+  "status": "port",
+  "maintainer": "ZarXD",
+  "works": [
+    "display",
+    "touch",
+    "usb",
+    "charging",
+    "battery"
+  ],
+  "missing": [
+    "wifi",
+    "bluetooth",
+    "audio",
+    "gpu",
+    "camera",
+    "modem"
+  ],
+  "install": "fastboot",
+  "notes": "Initial port for Xiaomi Redmi 5A (riva, Snapdragon 425 / MSM8917, 2 GB RAM, 720x1280 ILI9881C panel, FocalTech FT5306 touch, TI bq25601 charger, TI bq27426 fuel gauge). Uses postmarketOS qcom-msm89x7 booted by lk2nd."
+}
