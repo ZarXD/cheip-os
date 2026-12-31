@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 env:
   CHEIP_APK_KEY: ${{ secrets.CHEIP_APK_KEY }}
@@ -65,22 +66,44 @@ jobs:
       CHEIP_FEATURES: ${{ matrix.arch == 'aarch64' && 'device-skia' || 'device' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Try prebuilt shell
+        id: prebuilt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release download prebuilt-shell -p "cheip-shell-$CHEIP_ARCH" --clobber 2>/dev/null; then
+            chmod 755 "cheip-shell-$CHEIP_ARCH"
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Using cached prebuilt cheip-shell-$CHEIP_ARCH"
+          elif [ "$CHEIP_ARCH" = "aarch64" ] && gh run download 52967101193 -n port-shell-aarch64 2>/dev/null && [ -f cheip-shell-aarch64 ]; then
+            chmod 755 cheip-shell-aarch64
+            gh release create prebuilt-shell cheip-shell-aarch64 --prerelease --target main --title "Prebuilt cheip-shell" --notes "Cached shell binary" || gh release upload prebuilt-shell cheip-shell-aarch64 --clobber || true
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Seeded prebuilt-shell from run 52967101193"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Version
+        if: steps.prebuilt.outputs.hit != 'true'
         run: |
           VER="$(tr -d ' \n' < RELEASE)"
           sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
       - name: Alpine edge sysroot
+        if: steps.prebuilt.outputs.hit != 'true'
         run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.prebuilt.outputs.hit != 'true'
         with:
           targets: ${{ matrix.arch == 'x86' && 'i686-unknown-linux-musl' || 'aarch64-unknown-linux-musl' }}
       - uses: Swatinem/rust-cache@v2
+        if: steps.prebuilt.outputs.hit != 'true'
         with:
           # fresh caches after the Ubuntu 26.04 runs left broken ones (10/12)
           prefix-key: v2-u2404
           workspaces: shell
           shared-key: ${{ matrix.arch == 'aarch64' && 'aarch64-skia' || 'x86-release' }}
       - name: Build
+        if: steps.prebuilt.outputs.hit != 'true'
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
