@@ -115,15 +115,6 @@ def patch(src):
         s0 = m_i2c.end()
         e0 = block_end(src, s0)
 
-        def led(reg, color, trigger):
-            t = '\t\t\t\t\tlinux,default-trigger = "%s";\n' % trigger if trigger else ""
-            return ("\n\t\t\t\tled@%d {\n"
-                    "\t\t\t\t\treg = <%d>;\n"
-                    '\t\t\t\t\tfunction = "status";\n'
-                    "\t\t\t\t\tcolor = <%d>;\n"
-                    "\t\t\t\t\tled-max-microamp = <0x1388>;\n"
-                    "%s"
-                    "\t\t\t\t};\n") % (reg, reg, color, t)
         node = ("\n\t\t\tled-controller@45 {\n"
                 '\t\t\t\tcompatible = "awinic,aw2013";\n'
                 "\t\t\t\treg = <0x45>;\n"
@@ -131,13 +122,16 @@ def patch(src):
                 "\t\t\t\t#size-cells = <0x00>;\n"
                 "\t\t\t\tvcc-supply = <%s>;\n"
                 "\t\t\t\tvio-supply = <%s>;\n"
-                "%s%s%s"
-                "\t\t\t};\n\t\t") % (l10, l5,
-                                     led(0, RED, "bq27426-0-charging"),
-                                     led(1, GREEN, "bq27426-0-full"),
-                                     led(2, BLUE, None))
+                "\n\t\t\t\tled@0 {\n"
+                "\t\t\t\t\treg = <0>;\n"
+                '\t\t\t\t\tfunction = "indicator";\n'
+                "\t\t\t\t\tcolor = <%d>;\n"
+                "\t\t\t\t\tled-max-microamp = <0x1388>;\n"
+                '\t\t\t\t\tlinux,default-trigger = "bq27426-0-charging";\n'
+                "\t\t\t\t};\n"
+                "\t\t\t};\n\t\t") % (l10, l5, WHITE)
         src = src[:e0] + node + src[e0:]
-        log("notification LED added (AW2013 at 0x45)")
+        log("white notification LED added (AW2013 at 0x45, channel 0)")
         changed = True
 
     return src if changed else src

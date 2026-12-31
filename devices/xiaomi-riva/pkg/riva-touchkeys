@@ -96,12 +96,59 @@ def screen_on():
     return not states or "0" in states
 
 
+def _find_vib():
+    for ev in sorted(glob.glob(SYSFS_INPUT + "/event*")):
+        try:
+            with open(ev + "/device/name") as f:
+                if "vibrator" in f.read().lower():
+                    return "/dev/input/" + os.path.basename(ev)
+        except OSError:
+            pass
+    return None
+
+
+_VIB_FD = None
+_VIB_ID = -1
+
+
+def buzz():
+    """Short haptic pulse on gpio-vibrator (ms in /var/lib/cheip/touchkeys-vibe-ms, 0=off)."""
+    global _VIB_FD, _VIB_ID
+    try:
+        with open("/var/lib/cheip/touchkeys-vibe-ms") as f:
+            ms = int(f.read().strip())
+    except (OSError, ValueError):
+        ms = 18
+    if ms <= 0:
+        return
+    try:
+        if _VIB_FD is None:
+            path = _find_vib()
+            if not path:
+                return
+            _VIB_FD = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        # struct ff_effect (48 bytes on aarch64): type=FF_RUMBLE(0x50), id, dir, trigger(4), replay(length,delay), u.rumble(strong,weak)
+        eff = bytearray(struct.pack("<HhHHHHHH", 0x50, _VIB_ID, 0, 0, 0, ms, 0, 0xC000) + bytes(32))
+        fcntl.ioctl(_VIB_FD, 0x40304580, eff)  # EVIOCSFF
+        _VIB_ID = struct.unpack_from("<h", eff, 2)[0]
+        os.write(_VIB_FD, EV.pack(0, 0, 0x15, _VIB_ID, 1))  # EV_FF start
+    except OSError:
+        if _VIB_FD is not None:
+            try:
+                os.close(_VIB_FD)
+            except OSError:
+                pass
+            _VIB_FD = None
+            _VIB_ID = -1
+
+
 def press(fd, code):
     """One tap on a key, sent when the finger lifts."""
     if not screen_on():
         if DEBUG:
             log("key %s: screen off, nothing" % KEY_NAMES.get(code, code))
         return
+    buzz()
     emit(fd, code, 1)
     emit(fd, code, 0)
 
