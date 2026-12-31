@@ -331,6 +331,90 @@ pub fn hangup(path: &str) -> bool {
     mmcli(&["-o", path, "--hangup"]).is_some()
 }
 
+/// True for 3GPP USSD shortcodes such as `*888#`, `*123#`, `*123*1#`, `#100#`.
+pub fn is_ussd(number: &str) -> bool {
+    let s = number.trim();
+    s.len() >= 3
+        && (s.starts_with('*') || s.starts_with('#'))
+        && s.ends_with('#')
+        && s.chars().all(|c| c.is_ascii_digit() || c == '*' || c == '#')
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum UssdReply {
+    /// Network expects a menu reply (e.g. "1", "2")
+    Interactive(String),
+    /// One-shot reply or session ended by the network
+    Done(String),
+    /// Failed to talk to the modem / network
+    Error(String),
+}
+
+/// Extracts the network reply string from `mmcli --3gpp-ussd-initiate` / `--respond`.
+pub fn parse_ussd_output(raw: &str) -> Option<String> {
+    if let Some(idx) = raw.find("new reply from network:") {
+        let rest = raw[idx + "new reply from network:".len()..].trim();
+        let unquoted = rest
+            .strip_prefix('\'')
+            .and_then(|s| s.strip_suffix('\''))
+            .unwrap_or(rest)
+            .trim();
+        return Some(unquoted.to_string());
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+}
+
+fn ussd_needs_response() -> bool {
+    mmcli(&["-m", "any", "--3gpp-ussd-status", "-K"])
+        .map(|s| {
+            let kv = parse_kv(&s);
+            kv.get("modem.3gpp.ussd.status")
+                .map(|v| v == "user-response")
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
+}
+
+/// Starts a USSD session (e.g. `*888#`). Cancels any stale session first.
+pub fn ussd_initiate(code: &str) -> UssdReply {
+    let clean: String = code.chars().filter(|c| c.is_ascii_digit() || *c == '*' || *c == '#').collect();
+    if !is_ussd(&clean) {
+        return UssdReply::Error("Invalid USSD code".into());
+    }
+    let _ = mmcli(&["-m", "any", "--3gpp-ussd-cancel"]);
+    let Some(out) = mmcli(&["-m", "any", &format!("--3gpp-ussd-initiate={clean}")]) else {
+        return UssdReply::Error("USSD request failed".into());
+    };
+    let text = parse_ussd_output(&out).unwrap_or_else(|| "No reply from network".into());
+    if ussd_needs_response() {
+        UssdReply::Interactive(text)
+    } else {
+        UssdReply::Done(text)
+    }
+}
+
+/// Sends a reply (e.g. `"1"`) to an active interactive USSD session.
+pub fn ussd_respond(reply: &str) -> UssdReply {
+    let clean = reply.trim();
+    if clean.is_empty() {
+        return UssdReply::Error("Empty reply".into());
+    }
+    let Some(out) = mmcli(&["-m", "any", &format!("--3gpp-ussd-respond={clean}")]) else {
+        return UssdReply::Error("USSD reply failed".into());
+    };
+    let text = parse_ussd_output(&out).unwrap_or_else(|| "Session ended".into());
+    if ussd_needs_response() {
+        UssdReply::Interactive(text)
+    } else {
+        UssdReply::Done(text)
+    }
+}
+
+pub fn ussd_cancel() {
+    let _ = mmcli(&["-m", "any", "--3gpp-ussd-cancel"]);
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sms {
     pub path: String,
@@ -521,5 +605,25 @@ mod apn_tests {
         assert_eq!(super::apn_in(xml, "222", "01").as_deref(), Some("ibox.tim.it"));
         assert_eq!(super::apn_in(xml, "222", "50").as_deref(), Some("iliad"));
         assert_eq!(super::apn_in(xml, "222", "99"), None);
+    }
+
+    #[test]
+    fn detects_ussd_codes() {
+        assert!(super::is_ussd("*888#"));
+        assert!(super::is_ussd("*123*1#"));
+        assert!(super::is_ussd("#100#"));
+        assert!(!super::is_ussd("085890566981"));
+        assert!(!super::is_ussd("+628123456789"));
+        assert!(!super::is_ussd("*#"));
+        assert!(!super::is_ussd("*888"));
+    }
+
+    #[test]
+    fn parses_mmcli_ussd_reply() {
+        let raw = "USSD session initiated; new reply from network: '\nPulsa Rp 12100 s.d 02-01-2027\n1.300GB\n2.Info'\n";
+        assert_eq!(
+            super::parse_ussd_output(raw).as_deref(),
+            Some("Pulsa Rp 12100 s.d 02-01-2027\n1.300GB\n2.Info")
+        );
     }
 }

@@ -657,12 +657,47 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         }
     }));
     p.on_call(with!(ui, st, |ui, s, number| {
-        if s.call.is_some() || number.trim().is_empty() {
+        let num = number.trim().to_string();
+        if s.call.is_some() || num.is_empty() {
             return;
         }
-        s.call = Some(CallState { number: number.to_string(), started_at: now_ts(), ..Default::default() });
+        if modem::is_ussd(&num) {
+            let ph = ui.global::<Phone>();
+            ph.set_dial("".into());
+            ph.set_ussd_title(num.clone().into());
+            ph.set_ussd_text("Running USSD code…".into());
+            ph.set_ussd_input("".into());
+            ph.set_ussd_interactive(false);
+            ph.set_ussd_busy(true);
+            ph.set_ussd_open(true);
+            if s.live && s.modem_ok {
+                std::thread::spawn(move || {
+                    let res = modem::ussd_initiate(&num);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let Some(ui) = crate::controller::ui_handle() else { return };
+                        let ph = ui.global::<Phone>();
+                        ph.set_ussd_busy(false);
+                        match res {
+                            modem::UssdReply::Interactive(t) => {
+                                ph.set_ussd_text(t.into());
+                                ph.set_ussd_interactive(true);
+                            }
+                            modem::UssdReply::Done(t) | modem::UssdReply::Error(t) => {
+                                ph.set_ussd_text(t.into());
+                                ph.set_ussd_interactive(false);
+                            }
+                        }
+                    });
+                });
+            } else {
+                ph.set_ussd_busy(false);
+                ph.set_ussd_text(if !s.live { "Preview USSD reply" } else { "Modem not available" }.into());
+            }
+            return;
+        }
+        s.call = Some(CallState { number: num.clone(), started_at: now_ts(), ..Default::default() });
         if s.live && s.modem_ok {
-            let path = modem::dial(&number).unwrap_or_default();
+            let path = modem::dial(&num).unwrap_or_default();
             if let Some(c) = s.call.as_mut() {
                 c.path = path;
             }
@@ -674,6 +709,44 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         }
         ui.global::<Phone>().set_dial("".into());
         show_call(&ui, &mut s);
+    }));
+    p.on_ussd_reply(with!(ui, st, |ui, s, reply| {
+        let txt = reply.trim().to_string();
+        if txt.is_empty() || !s.live || !s.modem_ok {
+            return;
+        }
+        let ph = ui.global::<Phone>();
+        ph.set_ussd_busy(true);
+        ph.set_ussd_input("".into());
+        std::thread::spawn(move || {
+            let res = modem::ussd_respond(&txt);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = crate::controller::ui_handle() else { return };
+                let ph = ui.global::<Phone>();
+                ph.set_ussd_busy(false);
+                match res {
+                    modem::UssdReply::Interactive(t) => {
+                        ph.set_ussd_text(t.into());
+                        ph.set_ussd_interactive(true);
+                    }
+                    modem::UssdReply::Done(t) | modem::UssdReply::Error(t) => {
+                        ph.set_ussd_text(t.into());
+                        ph.set_ussd_interactive(false);
+                    }
+                }
+            });
+        });
+    }));
+    p.on_ussd_close(with!(ui, st, |ui, s| {
+        let ph = ui.global::<Phone>();
+        let active = ph.get_ussd_interactive() || ph.get_ussd_busy();
+        ph.set_ussd_open(false);
+        ph.set_ussd_busy(false);
+        ph.set_ussd_interactive(false);
+        ph.set_ussd_input("".into());
+        if s.live && s.modem_ok && active {
+            std::thread::spawn(modem::ussd_cancel);
+        }
     }));
     p.on_answer(with!(ui, st, |ui, s| {
         let live = s.live;

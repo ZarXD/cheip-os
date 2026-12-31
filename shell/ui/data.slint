@@ -694,6 +694,15 @@ export global Phone {
     in-out property <string> prefix-cc: "IT";
     in property <[CountryRow]> countries;
     callback country-search(string);
+    // 3GPP USSD session dialog (*888#, *123#, ...)
+    in-out property <bool> ussd-open: false;
+    in-out property <bool> ussd-busy: false;
+    in-out property <bool> ussd-interactive: false;
+    in-out property <string> ussd-title: "";
+    in-out property <string> ussd-text: "";
+    in-out property <string> ussd-input: "";
+    callback ussd-reply(string);
+    callback ussd-close();
 }
 
 // The share menu, as on Android: text or a link to Messages, Novagram,
