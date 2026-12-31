@@ -1,14 +1,28 @@
 #!/bin/sh
-# Redmi 5A (riva): enable UCM profile if present
+# Redmi 5A (riva): route the sound card (UCM) and switch Speaker/Headphones on jack
 i=0
 while [ $i -lt 15 ]; do
-	[ -e /proc/asound/card0 ] && break
+	grep -q xiaomi-riva /proc/asound/cards 2>/dev/null && break
 	i=$((i + 1))
 	sleep 2
 done
-CARD=$(sed -n 's/^ *0 \[\([^ ]*\).*/\1/p' /proc/asound/cards 2>/dev/null | head -n1)
-[ -n "$CARD" ] || exit 0
 LOG=/var/log/cheip-riva-audio.txt
-alsaucm -c "$CARD" set _verb HiFi set _enadev Speaker > "$LOG" 2>&1 || true
-alsaucm -c "$CARD" set _verb HiFi set _enadev Headphones >> "$LOG" 2>&1 || true
+alsaucm -c xiaomi-riva set _verb HiFi set _enadev Speaker > "$LOG" 2>&1 || true
+alsaucm -c xiaomi-riva set _verb HiFi set _enadev Headphones >> "$LOG" 2>&1 || true
+
+route() {
+	if amixer -c 0 cget "iface=CARD,name=Headphone Jack" 2>/dev/null | grep -q "values=on"; then
+		amixer -c 0 -q set Speaker off 2>/dev/null
+		amixer -c 0 -q set Headphones on 2>/dev/null
+	else
+		amixer -c 0 -q set Headphones off 2>/dev/null
+		amixer -c 0 -q set Speaker on 2>/dev/null
+	fi
+}
+(
+	route
+	alsactl monitor hw:0 2>/dev/null | while read -r l; do
+		case "$l" in *"Headphone Jack"*) route ;; esac
+	done
+) > /dev/null 2>&1 &
 exit 0
