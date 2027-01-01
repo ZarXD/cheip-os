@@ -593,44 +593,54 @@ export component PhoneApp inherits Rectangle {
         }
     }
 
-    // ---------- 3GPP USSD response sheet (*888#, *123#, ...) ----------
-    us := BottomSheet {
-        width: root.width; height: root.height;
-        open: Phone.ussd-open;
-        sheet-height: min(root.height - 48px, Phone.ussd-interactive ? 430px : 340px);
-        closed => { Phone.ussd-close(); }
-        Text {
-            x: 20px; y: 20px; width: us.width - 40px;
-            text: Phone.ussd-title;
-            color: Theme.primary; font-family: Theme.display; font-size: 20px; font-weight: 600;
-            overflow: elide;
-        }
-        uf := Flickable {
-            x: 20px; y: 56px; width: us.width - 40px;
-            height: Phone.ussd-interactive ? max(80px, us.height - 210px) : max(80px, us.height - 136px);
-            content-height: ut.preferred-height + 12px;
-            ut := Text {
-                width: uf.width;
-                text: Phone.ussd-text;
-                color: Theme.on-surface; font-family: Theme.body; font-size: 15px;
-                wrap: word-wrap;
-            }
-        }
-        if Phone.ussd-interactive && !Phone.ussd-busy: Field {
-            x: 20px; y: us.height - 136px; width: us.width - 40px;
-            placeholder: @tr("Reply");
-            text <=> Phone.ussd-input;
-        }
-        HorizontalLayout {
-            x: 20px; y: us.height - 68px; width: us.width - 40px; height: 48px;
-            spacing: 12px; alignment: end;
-            PillButton {
-                label: Phone.ussd-interactive ? @tr("Cancel") : @tr("Close");
-                clicked => { Phone.ussd-close(); }
-            }
-            if Phone.ussd-interactive && !Phone.ussd-busy: PillButton {
-                label: @tr("Send"); solid: true;
-                clicked => { Phone.ussd-reply(Phone.ussd-input); }
+    // ---------- 3GPP USSD modal popup (*888#, *123#, ...) ----------
+    if Phone.ussd-open: Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height;
+        background: #00000088;
+        TouchArea { clicked => { Phone.ussd-close(); } }
+        Rectangle {
+            width: min(root.width - 32px, 340px);
+            height: min(root.height - 96px, ul.preferred-height + 40px);
+            x: (parent.width - self.width) / 2;
+            y: min(84px, (parent.height - self.height) / 2);
+            border-radius: 28px;
+            background: Theme.container-high;
+            border-width: 1px;
+            border-color: Theme.outline-variant;
+            TouchArea {}
+            ul := VerticalLayout {
+                x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px;
+                spacing: 14px;
+                Text {
+                    text: Phone.ussd-title;
+                    color: Theme.primary; font-family: Theme.display; font-size: 20px; font-weight: 600;
+                    overflow: elide;
+                }
+                uf := Flickable {
+                    height: min(max(64px, ut.preferred-height + 8px), root.height * 0.42);
+                    content-height: ut.preferred-height + 8px;
+                    ut := Text {
+                        width: uf.width;
+                        text: Phone.ussd-text;
+                        color: Theme.on-surface; font-family: Theme.body; font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                }
+                if Phone.ussd-interactive && !Phone.ussd-busy: Field {
+                    placeholder: @tr("Reply");
+                    text <=> Phone.ussd-input;
+                }
+                HorizontalLayout {
+                    height: 44px; spacing: 10px; alignment: end;
+                    PillButton {
+                        label: Phone.ussd-interactive ? @tr("Cancel") : @tr("Close");
+                        clicked => { Phone.ussd-close(); }
+                    }
+                    if Phone.ussd-interactive && !Phone.ussd-busy: PillButton {
+                        label: @tr("Send"); solid: true;
+                        clicked => { Phone.ussd-reply(Phone.ussd-input); }
+                    }
+                }
             }
         }
     }

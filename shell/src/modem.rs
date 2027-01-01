@@ -369,9 +369,9 @@ fn ussd_needs_response() -> bool {
     mmcli(&["-m", "any", "--3gpp-ussd-status", "-K"])
         .map(|s| {
             let kv = parse_kv(&s);
-            kv.get("modem.3gpp.ussd.status")
-                .map(|v| v == "user-response")
-                .unwrap_or(false)
+            let st = kv.get("modem.3gpp.ussd.status").map(|v| v.as_str()).unwrap_or("");
+            let req = kv.get("modem.3gpp.ussd.network-request").map(|v| v.as_str()).unwrap_or("--");
+            st == "user-response" || st == "active" || (!req.is_empty() && req != "--")
         })
         .unwrap_or(false)
 }
